@@ -71,7 +71,7 @@ button{border:0;border-radius:9px;padding:10px 15px;font-weight:700;cursor:point
   
  </section>
  <section class="card">
-  <h2>3. Riwayat proyek audit</h2><div class="grid"><div class="field"><label>Pilih proyek sebelumnya</label><select id="history"><option value="">Pilih proyek...</option></select></div><div class="field"><label>&nbsp;</label><button class="secondary" id="openHistory">Buka proyek</button></div></div><div id="historyMsg" class="notice"></div>
+  <h2>3. Riwayat proyek audit</h2><div class="grid"><div class="field"><label>Pilih proyek sebelumnya</label><select id="history"><option value="">Pilih proyek...</option></select></div><div class="field"><label>&nbsp;</label><button class="secondary" id="openHistory">Buka proyek</button><button class="danger" id="deleteHistory">Hapus proyek</button></div></div><div id="historyMsg" class="notice"></div>
  </section>
 </main></div>
 <script>
@@ -206,22 +206,49 @@ function render(){auditRows.forEach(refreshFinal);const minus=auditRows.filter(x
 function finalQty(x){return {system:(Number(x.qtySystem)||0)+(Number(x.corrSystem)||0),physical:(Number(x.qtyPhysical)||0)+(Number(x.corrPhysical)||0)}}
 function refreshFinal(x){const q=finalQty(x);x.finalSystem=q.system;x.finalPhysical=q.physical;x.difference=q.physical-q.system;if(x.status==='ADJUSTMENT')return;x.status=x.difference<0?'MINUS':x.difference>0?'PLUS':'BALANCE';}
 function editCorrection(i){const x=auditRows[i];if(!x)return;const cs=prompt('Koreksi Qty System (+/-). Contoh: 2 atau -1',String(x.corrSystem||0));if(cs===null)return;const cp=prompt('Koreksi Qty Fisik (+/-). Contoh: 2 jika barang ditemukan',String(x.corrPhysical||0));if(cp===null)return;const note=prompt('Keterangan / alasan koreksi',x.correctionNote||'');if(note===null)return;const a=Number(String(cs).replace(',','.')),b=Number(String(cp).replace(',','.'));if(!Number.isFinite(a)||!Number.isFinite(b)){alert('Jumlah koreksi harus berupa angka.');return;}x.corrSystem=a;x.corrPhysical=b;x.correctionNote=note.trim();refreshFinal(x);render();}
-function renderAuditTotals(){
- const sys=auditRows.reduce((sum,x)=>sum+finalQty(x).system,0);
- const phy=auditRows.reduce((sum,x)=>sum+finalQty(x).physical,0);
+function renderAuditTotals(rows=auditRows){
+ const sys=rows.reduce((sum,x)=>sum+finalQty(x).system,0);
+ const phy=rows.reduce((sum,x)=>sum+finalQty(x).physical,0);
  const diff=phy-sys;
- $('auditTotals').innerHTML=`<tr style="font-weight:800;background:#eef2f8;border-top:2px solid #cbd5e1"><td colspan="4">TOTAL SELURUH BARCODE</td><td>${sys.toLocaleString('id-ID')}</td><td>${phy.toLocaleString('id-ID')}</td><td class="${diff<0?'bad':diff>0?'good':'good'}">${diff>0?'+':''}${diff.toLocaleString('id-ID')}</td><td colspan="2">${diff===0?'BALANCE':diff<0?'MINUS':'PLUS'}</td></tr>`;
+ const filterActive=$('filter').value!=='ALL'||$('search').value.trim()!=='';
+ const label=filterActive?'TOTAL BARIS TERFILTER':'TOTAL SELURUH BARCODE';
+ $('auditTotals').innerHTML=`<tr style="font-weight:800;background:#eef2f8;border-top:2px solid #cbd5e1"><td colspan="4">${label} (${rows.length.toLocaleString('id-ID')} SKU/barcode)</td><td>${sys.toLocaleString('id-ID')}</td><td>${phy.toLocaleString('id-ID')}</td><td class="${diff<0?'bad':diff>0?'good':'good'}">${diff>0?'+':''}${diff.toLocaleString('id-ID')}</td><td colspan="2">${diff===0?'BALANCE':diff<0?'MINUS':'PLUS'}</td></tr>`;
 }
 function drawRows(){
  const q=$('search').value.toLowerCase(),f=$('filter').value,groups=skuMismatchGroups(),rowFlags=new Map();groups.forEach(g=>{g.pairs.forEach(p=>{rowFlags.set(p.plus.index,'sku-plus-row');rowFlags.set(p.minus.index,'sku-minus-row')});g.suspicious.forEach(x=>rowFlags.set(x.index,'sku-suspect-row'))});
  const filtered=auditRows.map((x,i)=>({...x,_i:i})).filter(x=>(f==='ALL'||(f==='CORRECTED'?(Number(x.corrSystem||0)!==0||Number(x.corrPhysical||0)!==0||!!(x.correctionNote||'')):f==='UNCORRECTED'?(Number(x.corrSystem||0)===0&&Number(x.corrPhysical||0)===0&&!(x.correctionNote||'')):x.status===f))&&[x.barcode,x.sku,x.name].join(' ').toLowerCase().includes(q));
  $('rows').innerHTML=filtered.slice(0,12000).map(x=>{const rowClass=x.status==='ADJUSTMENT'?'':(rowFlags.get(x._i)||'');return `<tr class="${rowClass}"><td>${escapeHtml(x.barcode)}</td><td>${escapeHtml(x.brand)}</td><td>${escapeHtml(x.sku)}</td><td>${escapeHtml(x.name)}${x.isUnknown?'<div class="notice">Tidak ditemukan di Master Global</div>':''}</td><td>${finalQty(x).system}${x.corrSystem?`<div class="notice">Awal: ${x.qtySystem} (${x.corrSystem>0?'+':''}${x.corrSystem})</div>`:''}</td><td>${finalQty(x).physical}${x.corrPhysical?`<div class="notice">Awal: ${x.qtyPhysical} (${x.corrPhysical>0?'+':''}${x.corrPhysical})</div>`:''}</td><td class="${x.difference<0?'bad':x.difference>0?'warn':'good'}">${x.difference}</td><td>${x.status==='ADJUSTMENT'?'<span class="sku-alert" style="background:#e8f7ed;color:#16834a">ADJUSTMENT</span>':x.status}</td><td>${x.status==='ADJUSTMENT'?'—':`<button class="secondary" onclick="editCorrection(${x._i})">Koreksi</button>`}${x.correctionNote?`<div class="notice">${escapeHtml(x.correctionNote)}</div>`:''}</td></tr>`}).join('');
  $('rowCount').textContent=`Menampilkan ${Math.min(filtered.length,12000).toLocaleString('id-ID')} dari ${filtered.length.toLocaleString('id-ID')} baris.`;
+ renderAuditTotals(filtered);
 }
 $('search').oninput=drawRows;$('filter').onchange=drawRows;
 $('export').onclick=()=>{const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(auditRows.map(x=>({Barcode:x.barcode,Brand:x.brand,SKU:x.sku,Nama:x.name,Qty_System_Awal:x.qtySystem,Qty_Fisik_Awal:x.qtyPhysical,Koreksi_System:x.corrSystem||0,Koreksi_Fisik:x.corrPhysical||0,Qty_System_Final:finalQty(x).system,Qty_Fisik_Final:finalQty(x).physical,Selisih_Final:x.difference,Status_Final:x.status,Keterangan_Koreksi:x.correctionNote||''}))), 'Hasil Audit');XLSX.writeFile(wb,`INVENTORY_BFO_${$('auditDate').value}.xlsx`)};
 async function refreshHistory(){const {data,error}=await db.from('audit_sessions').select('id,audit_no,audit_date,notes,brand_id,created_at').order('created_at',{ascending:false}).limit(200);if(error)throw error;$('history').innerHTML='<option value="">Pilih proyek...</option>'+(data||[]).map(x=>`<option value="${x.id}">#${x.audit_no||'-'} · ${x.audit_date} · ${escapeHtml(x.notes||'Tanpa keterangan')}</option>`).join('')}
 $('save').onclick=async()=>{if(!auditRows.length){message('Belum ada hasil untuk disimpan.');return}const btn=$('save');btn.disabled=true;try{const brandId=$('brand').value,masterId=$('masterVersion').value;const {data:head,error:he}=await db.from('audit_sessions').insert({user_id:user.id,audit_date:$('auditDate').value||today(),notes:$('notes').value.trim(),brand_id:brandId,master_version_id:masterId,system_filename:$('systemFile').files[0]?.name||'',physical_filename:$('physicalFile').files[0]?.name||''}).select('id,audit_no').single();if(he)throw he;const saveRows=auditRows.map(x=>({...x,isUnknown:!!x.isUnknown}));for(let i=0;i<saveRows.length;i+=400){const batch=saveRows.slice(i,i+400).map(x=>({session_id:head.id,barcode:x.barcode,brand:x.brand,sku:x.sku,name:x.name,qty_system:x.qtySystem+(x.corrSystem||0),qty_physical:x.qtyPhysical+(x.corrPhysical||0),difference:x.difference,status:x.status,is_unknown:x.isUnknown,qty_system_original:x.qtySystem,qty_physical_original:x.qtyPhysical,correction_system:x.corrSystem||0,correction_physical:x.corrPhysical||0,correction_note:x.correctionNote||''}));const {error}=await db.from('audit_rows').insert(batch);if(error)throw error}currentProject=head.id;await refreshHistory();$('history').value=head.id;$('historyMsg').textContent=`Proyek #${head.audit_no} berhasil disimpan. ${auditRows.length} baris hasil audit tersimpan.`;message(`Berhasil menyimpan proyek audit #${head.audit_no}.`)}catch(e){message('Gagal menyimpan audit: '+e.message)}finally{btn.disabled=false}};
+$('deleteHistory').onclick=async()=>{
+ const id=$('history').value;
+ if(!id){$('historyMsg').textContent='Pilih proyek yang ingin dihapus.';return}
+ const selected=$('history').selectedOptions[0]?.text||'proyek terpilih';
+ if(!confirm(`HAPUS PERMANEN ${selected}? Seluruh detail barcode dan hasil audit dalam proyek ini juga akan dihapus. Tindakan ini tidak dapat dibatalkan. Pastikan sudah Export Excel terlebih dahulu.`))return;
+ const btn=$('deleteHistory');btn.disabled=true;
+ try{
+  const {error:rowsError}=await db.from('audit_rows').delete().eq('session_id',id);
+  if(rowsError)throw rowsError;
+  const {error:headError}=await db.from('audit_sessions').delete().eq('id',id).eq('user_id',user.id);
+  if(headError)throw headError;
+  if(currentProject===id){
+   currentProject=null;auditRows=[];unknownRows=[];systemRows=[];physicalRows=[];
+   $('results').classList.add('hidden');
+  }
+  await refreshHistory();
+  $('history').value='';
+  $('historyMsg').textContent='Proyek dan seluruh detail audit berhasil dihapus. File Excel yang sudah diekspor tidak terpengaruh.';
+  message('Riwayat proyek audit berhasil dihapus.');
+ }catch(e){
+  $('historyMsg').textContent='Gagal menghapus proyek: '+e.message;
+  message('Gagal menghapus riwayat: '+e.message);
+ }finally{btn.disabled=false}
+};
 $('openHistory').onclick=async()=>{const id=$('history').value;if(!id){$('historyMsg').textContent='Pilih proyek dahulu.';return}try{const {data:h,error:he}=await db.from('audit_sessions').select('id,audit_no,audit_date,notes,brand_id,master_version_id').eq('id',id).single();if(he)throw he;let all=[],from=0;while(true){const {data,error}=await db.from('audit_rows').select('*').eq('session_id',id).order('id').range(from,from+999);if(error)throw error;all=all.concat(data||[]);if(!data||data.length<1000)break;from+=1000}auditRows=all.map(x=>({barcode:x.barcode,brand:x.brand||'',sku:x.sku||'',name:x.name||'',qtySystem:Number(x.qty_system_original??x.qty_system)||0,qtyPhysical:Number(x.qty_physical_original??x.qty_physical)||0,corrSystem:Number(x.correction_system)||0,corrPhysical:Number(x.correction_physical)||0,correctionNote:x.correction_note||'',difference:Number(x.difference)||0,status:x.status||'BALANCE',isUnknown:!!x.is_unknown}));unknownRows=auditRows.filter(x=>x.isUnknown);$('auditDate').value=h.audit_date;$('notes').value=h.notes||'';if(h.brand_id)$('brand').value=h.brand_id;await loadVersions();if(h.master_version_id){$('masterVersion').value=h.master_version_id;await loadMaster()}render();$('results').classList.remove('hidden');$('historyMsg').textContent=`Proyek #${h.audit_no||'-'} dibuka: ${all.length} baris.`}catch(e){$('historyMsg').textContent='Gagal membuka proyek: '+e.message}};
 async function showApp(){ $('auth').classList.add('hidden');$('app').classList.remove('hidden');$('userLabel').textContent=user.email||'Akun aktif';$('auditDate').value=today();await loadBrands();await refreshHistory()}
 $('login').onclick=async()=>{try{$('authMsg').textContent='Memproses login...';const {data,error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error)throw error;user=data.user;await showApp()}catch(e){$('authMsg').textContent='Gagal masuk: '+e.message}};
