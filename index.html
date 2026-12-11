@@ -268,13 +268,17 @@ function renderAuditTotals(rows=auditRows){
  $('auditTotals').innerHTML=`<tr style="font-weight:800;background:#eef2f8;border-top:2px solid #cbd5e1"><td colspan="6">${label} (${rows.length.toLocaleString('id-ID')} SKU/barcode)</td><td>${sys.toLocaleString('id-ID')}</td><td>${phy.toLocaleString('id-ID')}</td><td class="${diff<0?'bad':diff>0?'good':'good'}">${diff>0?'+':''}${diff.toLocaleString('id-ID')}</td><td colspan="2">${diff===0?'BALANCE':diff<0?'MINUS':'PLUS'}</td></tr>`;
 }
 function sortAdjustmentRows(rows){
+ // Keep each product/SKU family together, then alternate PLUS and MINUS rows.
+ // The two sides are independently sorted by full SKU so color/size variants
+ // remain in their natural SKU order while the visible sequence is green/red.
  const families=new Map();
  rows.forEach(x=>{
   const key=skuFamily(x.sku)||nameFamily(x.name)||x.sku||x.barcode;
   if(!families.has(key))families.set(key,[]);
   families.get(key).push(x);
  });
- const bySku=(a,b)=>(a.sku||'').localeCompare(b.sku||'','id',{numeric:true,sensitivity:'base'})||(a.barcode||'').localeCompare(b.barcode||'');
+ const bySku=(a,b)=>(a.sku||'').localeCompare(b.sku||'','id',{numeric:true,sensitivity:'base'})||
+  (a.barcode||'').localeCompare(b.barcode||'','id',{numeric:true,sensitivity:'base'});
  const familyEntries=[...families.entries()].sort((a,b)=>{
   const sa=[...a[1]].sort(bySku)[0]?.sku||'';
   const sb=[...b[1]].sort(bySku)[0]?.sku||'';
@@ -282,30 +286,15 @@ function sortAdjustmentRows(rows){
  });
  const ordered=[];
  familyEntries.forEach(([,items])=>{
-  const buckets=new Map();
-  items.forEach(x=>{
-   const qty=Math.abs(Number(x.difference)||0);
-   if(!buckets.has(qty))buckets.set(qty,{plus:[],minus:[],other:[]});
-   const bucket=buckets.get(qty);
-   if(x.difference>0)bucket.plus.push(x);
-   else if(x.difference<0)bucket.minus.push(x);
-   else bucket.other.push(x);
-  });
-  const pairs=[],leftovers=[];
-  [...buckets.entries()].sort((a,b)=>a[0]-b[0]).forEach(([,bucket])=>{
-   bucket.plus.sort(bySku);bucket.minus.sort(bySku);bucket.other.sort(bySku);
-   const n=Math.min(bucket.plus.length,bucket.minus.length);
-   for(let i=0;i<n;i++){
-    const plus=bucket.plus[i],minus=bucket.minus[i];
-    const firstSku=[plus.sku||'',minus.sku||''].sort((a,b)=>a.localeCompare(b,'id',{numeric:true,sensitivity:'base'}))[0];
-    pairs.push({key:firstSku,plus,minus});
-   }
-   leftovers.push(...bucket.plus.slice(n),...bucket.minus.slice(n),...bucket.other);
-  });
-  pairs.sort((a,b)=>a.key.localeCompare(b.key,'id',{numeric:true,sensitivity:'base'}));
-  pairs.forEach(pair=>ordered.push(pair.plus,pair.minus));
-  leftovers.sort(bySku);
-  ordered.push(...leftovers);
+  const plus=items.filter(x=>Number(x.difference)>0).sort(bySku);
+  const minus=items.filter(x=>Number(x.difference)<0).sort(bySku);
+  const zero=items.filter(x=>Number(x.difference)===0).sort(bySku);
+  const count=Math.max(plus.length,minus.length);
+  for(let i=0;i<count;i++){
+   if(plus[i])ordered.push(plus[i]);
+   if(minus[i])ordered.push(minus[i]);
+  }
+  ordered.push(...zero);
  });
  return ordered;
 }
