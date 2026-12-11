@@ -268,33 +268,50 @@ function renderAuditTotals(rows=auditRows){
  $('auditTotals').innerHTML=`<tr style="font-weight:800;background:#eef2f8;border-top:2px solid #cbd5e1"><td colspan="6">${label} (${rows.length.toLocaleString('id-ID')} SKU/barcode)</td><td>${sys.toLocaleString('id-ID')}</td><td>${phy.toLocaleString('id-ID')}</td><td class="${diff<0?'bad':diff>0?'good':'good'}">${diff>0?'+':''}${diff.toLocaleString('id-ID')}</td><td colspan="2">${diff===0?'BALANCE':diff<0?'MINUS':'PLUS'}</td></tr>`;
 }
 function sortAdjustmentRows(rows){
- // Keep each product/SKU family together, then alternate PLUS and MINUS rows.
- // The two sides are independently sorted by full SKU so color/size variants
- // remain in their natural SKU order while the visible sequence is green/red.
+ // Group by the model code at the start of the SKU (e.g. VALOCW004),
+ // then pair equal absolute differences and always show PLUS before MINUS.
  const families=new Map();
  rows.forEach(x=>{
-  const key=nameFamily(x.name)||skuFamily(x.sku)||x.sku||x.barcode;
+  const skuText=String(x.sku||'').trim().toUpperCase();
+  const modelCode=skuText.split(/[-_\s]+/).filter(Boolean)[0]||'';
+  const key=modelCode||nameFamily(x.name)||skuText||x.barcode;
   if(!families.has(key))families.set(key,[]);
   families.get(key).push(x);
  });
  const bySku=(a,b)=>(a.sku||'').localeCompare(b.sku||'','id',{numeric:true,sensitivity:'base'})||
   (a.barcode||'').localeCompare(b.barcode||'','id',{numeric:true,sensitivity:'base'});
- const familyEntries=[...families.entries()].sort((a,b)=>{
-  const sa=[...a[1]].sort(bySku)[0]?.sku||'';
-  const sb=[...b[1]].sort(bySku)[0]?.sku||'';
-  return sa.localeCompare(sb,'id',{numeric:true,sensitivity:'base'});
- });
+ const familyEntries=[...families.entries()].sort((a,b)=>
+  a[0].localeCompare(b[0],'id',{numeric:true,sensitivity:'base'})
+ );
  const ordered=[];
  familyEntries.forEach(([,items])=>{
-  const plus=items.filter(x=>Number(x.difference)>0).sort(bySku);
-  const minus=items.filter(x=>Number(x.difference)<0).sort(bySku);
-  const zero=items.filter(x=>Number(x.difference)===0).sort(bySku);
-  const count=Math.max(plus.length,minus.length);
-  for(let i=0;i<count;i++){
-   if(plus[i])ordered.push(plus[i]);
-   if(minus[i])ordered.push(minus[i]);
-  }
-  ordered.push(...zero);
+  const plusByQty=new Map(),minusByQty=new Map(),zero=[];
+  items.forEach(x=>{
+   const diff=Number(x.difference)||0;
+   if(diff===0){zero.push(x);return;}
+   const bucket=diff>0?plusByQty:minusByQty;
+   const amount=Math.abs(diff);
+   if(!bucket.has(amount))bucket.set(amount,[]);
+   bucket.get(amount).push(x);
+  });
+  const amounts=[...new Set([...plusByQty.keys(),...minusByQty.keys()])].sort((a,b)=>a-b);
+  const unmatched=[];
+  amounts.forEach(amount=>{
+   const plus=(plusByQty.get(amount)||[]).sort(bySku);
+   const minus=(minusByQty.get(amount)||[]).sort(bySku);
+   const pairCount=Math.min(plus.length,minus.length);
+   for(let i=0;i<pairCount;i++){
+    ordered.push(plus[i],minus[i]);
+   }
+   // Keep any unmatched rows visible, but after all valid pairs in this model.
+   unmatched.push(...plus.slice(pairCount),...minus.slice(pairCount));
+  });
+  unmatched.sort((a,b)=>{
+   const da=Number(a.difference)||0,db=Number(b.difference)||0;
+   if(Math.sign(da)!==Math.sign(db))return da>0?-1:1;
+   return bySku(a,b);
+  });
+  ordered.push(...unmatched,...zero.sort(bySku));
  });
  return ordered;
 }
