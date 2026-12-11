@@ -83,7 +83,11 @@ button{border:0;border-radius:9px;padding:10px 15px;font-weight:700;cursor:point
   <section class="card" id="skuMatchCard">
    <h2>Deteksi PLUS &amp; MINUS pada SKU yang sama</h2>
    <p class="sub">Pasangan dicari dari keluarga SKU (ukuran dan kode warna diabaikan) atau nama barang yang sama (warna diabaikan), dengan jumlah PLUS/MINUS harus sama persis. Selisih tanpa pasangan sebesar 5 pcs atau lebih ditandai mencurigakan. Tidak ada stok yang diubah otomatis.</p>
-   <div id="skuMatchInfo" class="notice"></div>
+   <div class="top" style="gap:10px;align-items:center;flex-wrap:wrap">
+    <div id="skuMatchInfo" class="notice"></div>
+    <button class="primary" id="markAllAdjustments" type="button">ADJUSTMENT ALL</button>
+   </div>
+   <div class="notice"><span class="sku-alert sku-plus-row">HIJAU = PLUS</span> <span class="sku-alert sku-minus-row">MERAH = MINUS</span> · Baris ADJUSTMENT tetap memakai warna asal untuk memudahkan pencarian pasangan.</div>
    <div class="tablewrap"><table><thead><tr><th>SKU</th><th>Nama Produk</th><th>Pasangan PLUS</th><th>Pasangan MINUS</th><th>Qty Pasangan</th><th>Selisih ≥5 tanpa pasangan</th><th>Indikasi</th><th>Tindakan</th></tr></thead><tbody id="skuMatchRows"></tbody></table></div>
   </section>
   <section class="card">
@@ -215,16 +219,32 @@ function skuMismatchGroups(){
 }
 function markSkuPairAdjustment(groupKey){
  const g=skuMismatchGroups().find(x=>x.key===groupKey);if(!g||!g.pairs.length)return;
- if(!confirm(`Tandai ${g.pairs.length} pasangan PLUS/MINUS untuk kelompok ${g.sku} / ${g.name} sebagai ADJUSTMENT? Baris ini tidak akan tampil lagi di deteksi pasangan.`))return;
+ if(!confirm(`Tandai ${g.pairs.length} pasangan PLUS/MINUS untuk kelompok ${g.sku} / ${g.name} sebagai ADJUSTMENT? Baris akan tetap berwarna hijau/merah sesuai arah selisih asal.`))return;
  g.pairs.forEach(p=>{auditRows[p.plus.index].status='ADJUSTMENT';auditRows[p.minus.index].status='ADJUSTMENT';});
  render();
 }
+function markAllSkuPairAdjustments(){
+ const groups=skuMismatchGroups();
+ const pairs=groups.flatMap(g=>g.pairs);
+ if(!pairs.length){alert('Tidak ada pasangan PLUS/MINUS yang siap di-ADJUSTMENT.');return;}
+ const count=pairs.length;
+ if(!confirm(`ADJUSTMENT ALL: tandai SEMUA ${count} pasangan (${count*2} barcode) yang terdeteksi sebagai ADJUSTMENT?\n\nBaris yang tidak memiliki pasangan TIDAK akan diubah. Warna hijau/merah tetap dipertahankan.`))return;
+ pairs.forEach(p=>{
+  auditRows[p.plus.index].status='ADJUSTMENT';
+  auditRows[p.minus.index].status='ADJUSTMENT';
+ });
+ render();
+ $('historyMsg').textContent=`ADJUSTMENT ALL selesai: ${count} pasangan (${count*2} barcode) ditandai.`;
+}
 window.markSkuPairAdjustment=markSkuPairAdjustment;
+$('markAllAdjustments').onclick=markAllSkuPairAdjustments;
 function renderSkuMismatch(){
  const groups=skuMismatchGroups();
  const pairCount=groups.reduce((n,g)=>n+g.pairs.length,0);
  const suspectCount=groups.reduce((n,g)=>n+g.suspicious.length,0);
- $('skuMatchInfo').textContent=`${pairCount} pasangan PLUS/MINUS dengan jumlah sama; ${suspectCount} barcode memiliki selisih 5 pcs atau lebih tanpa pasangan.`;
+ $('skuMatchInfo').textContent=`${pairCount} pasangan PLUS/MINUS siap di-ADJUSTMENT; ${suspectCount} barcode memiliki selisih 5 pcs atau lebih tanpa pasangan.`;
+ $('markAllAdjustments').disabled=pairCount===0;
+ $('markAllAdjustments').textContent=pairCount?`ADJUSTMENT ALL (${pairCount} pasangan)`:'ADJUSTMENT ALL';
  $('skuMatchRows').innerHTML=groups.map(g=>{
   const pairPlus=g.pairs.map(p=>escapeHtml(p.plus.barcode)+' (+'+p.qty+')').join('<br>')||'—';
   const pairMinus=g.pairs.map(p=>escapeHtml(p.minus.barcode)+' (-'+p.qty+')').join('<br>')||'—';
@@ -250,7 +270,7 @@ function renderAuditTotals(rows=auditRows){
 function drawRows(){
  const q=$('search').value.toLowerCase(),f=$('filter').value,groups=skuMismatchGroups(),rowFlags=new Map();groups.forEach(g=>{g.pairs.forEach(p=>{rowFlags.set(p.plus.index,'sku-plus-row');rowFlags.set(p.minus.index,'sku-minus-row')});g.suspicious.forEach(x=>rowFlags.set(x.index,'sku-suspect-row'))});
  const filtered=auditRows.map((x,i)=>({...x,_i:i})).filter(x=>(f==='ALL'||(f==='CORRECTED'?(Number(x.corrSystem||0)!==0||Number(x.corrPhysical||0)!==0||!!(x.correctionNote||'')):f==='UNCORRECTED'?(Number(x.corrSystem||0)===0&&Number(x.corrPhysical||0)===0&&!(x.correctionNote||'')):x.status===f))&&[x.barcode,x.sku,x.name].join(' ').toLowerCase().includes(q));
- $('rows').innerHTML=filtered.slice(0,12000).map(x=>{const rowClass=x.status==='ADJUSTMENT'?'':(rowFlags.get(x._i)||'');return `<tr class="${rowClass}"><td>${escapeHtml(x.barcode)}</td><td>${escapeHtml(x.brand)}</td><td>${escapeHtml(x.sku)}</td><td>${escapeHtml(x.name)}${x.isUnknown?'<div class="notice">Tidak ditemukan di Master Global</div>':''}</td><td>${formatPrice(x.price)}</td><td>${Number(x.discount||0).toLocaleString('id-ID')}%</td><td>${finalQty(x).system}${x.corrSystem?`<div class="notice">Awal: ${x.qtySystem} (${x.corrSystem>0?'+':''}${x.corrSystem})</div>`:''}</td><td>${finalQty(x).physical}${x.corrPhysical?`<div class="notice">Awal: ${x.qtyPhysical} (${x.corrPhysical>0?'+':''}${x.corrPhysical})</div>`:''}</td><td class="${x.difference<0?'bad':x.difference>0?'warn':'good'}">${x.difference}</td><td>${x.status==='ADJUSTMENT'?'<span class="sku-alert" style="background:#e8f7ed;color:#16834a">ADJUSTMENT</span>':x.status}</td><td>${x.status==='ADJUSTMENT'?'—':`<button class="secondary" onclick="editCorrection(${x._i})">Koreksi</button>`}${x.correctionNote?`<div class="notice">${escapeHtml(x.correctionNote)}</div>`:''}</td></tr>`}).join('');
+ $('rows').innerHTML=filtered.slice(0,12000).map(x=>{const rowClass=x.status==='ADJUSTMENT'?(x.difference>0?'sku-plus-row':x.difference<0?'sku-minus-row':''):(rowFlags.get(x._i)||'');return `<tr class="${rowClass}"><td>${escapeHtml(x.barcode)}</td><td>${escapeHtml(x.brand)}</td><td>${escapeHtml(x.sku)}</td><td>${escapeHtml(x.name)}${x.isUnknown?'<div class="notice">Tidak ditemukan di Master Global</div>':''}</td><td>${formatPrice(x.price)}</td><td>${Number(x.discount||0).toLocaleString('id-ID')}%</td><td>${finalQty(x).system}${x.corrSystem?`<div class="notice">Awal: ${x.qtySystem} (${x.corrSystem>0?'+':''}${x.corrSystem})</div>`:''}</td><td>${finalQty(x).physical}${x.corrPhysical?`<div class="notice">Awal: ${x.qtyPhysical} (${x.corrPhysical>0?'+':''}${x.corrPhysical})</div>`:''}</td><td class="${x.difference<0?'bad':x.difference>0?'warn':'good'}">${x.difference}</td><td>${x.status==='ADJUSTMENT'?'<span class="sku-alert" style="background:#e8f7ed;color:#16834a">ADJUSTMENT</span>':x.status}</td><td>${x.status==='ADJUSTMENT'?'—':`<button class="secondary" onclick="editCorrection(${x._i})">Koreksi</button>`}${x.correctionNote?`<div class="notice">${escapeHtml(x.correctionNote)}</div>`:''}</td></tr>`}).join('');
  $('rowCount').textContent=`Menampilkan ${Math.min(filtered.length,12000).toLocaleString('id-ID')} dari ${filtered.length.toLocaleString('id-ID')} baris.`;
  renderAuditTotals(filtered);
 }
