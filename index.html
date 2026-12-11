@@ -19,17 +19,21 @@ button{border:0;border-radius:9px;padding:10px 15px;font-weight:700;cursor:point
 .good{color:var(--green)}.bad{color:var(--red)}.warn{color:var(--amber)}.sku-plus-row{background:#effaf2}.sku-minus-row{background:#fff1f0}.sku-suspect-row{background:#fff4df}.sku-alert{display:inline-block;padding:3px 7px;border-radius:6px;font-weight:700;font-size:11px}.hidden{display:none!important}.notice{font-size:13px;color:var(--muted);margin-top:10px}.auth{max-width:430px;margin:8vh auto}.auth input{margin:5px 0 12px}
 @media(max-width:720px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.wrap{padding:14px 10px 35px}}
 
-/* Compact audit table: keep quantity and result columns narrow */
-#results .tablewrap table{font-size:11px;table-layout:auto}
-#results .tablewrap th,#results .tablewrap td{padding:6px 6px;line-height:1.25}
-#results #rows td:nth-child(1){min-width:105px}
-#results #rows td:nth-child(2){min-width:65px}
-#results #rows td:nth-child(3){min-width:105px}
-#results #rows td:nth-child(4){min-width:145px;white-space:normal}
-#results #rows td:nth-child(5),#results #rows td:nth-child(6){min-width:58px;text-align:right}\n#results #rows td:nth-child(7),#results #rows td:nth-child(8),#results #rows td:nth-child(9){min-width:52px;text-align:center}
-#results #rows td:nth-child(10){min-width:78px;text-align:center}
-#results #rows td:nth-child(11){min-width:78px;text-align:center}
-#results #auditTotals td{padding:7px 5px;font-size:11px}
+/* Audit detail: full price values, compact quantity columns */
+#results .tablewrap table{font-size:11px;table-layout:auto;min-width:940px}
+#results .tablewrap th,#results .tablewrap td{padding:6px 5px;line-height:1.25}
+#results #rows td:nth-child(1){min-width:112px}
+#results #rows td:nth-child(2){min-width:62px}
+#results #rows td:nth-child(3){min-width:100px}
+#results #rows td:nth-child(4){min-width:135px;white-space:normal}
+#results #rows td:nth-child(5){min-width:92px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+#results #rows td:nth-child(6){min-width:42px;text-align:center}
+#results #rows td:nth-child(7),#results #rows td:nth-child(8){min-width:43px;text-align:center;padding-left:3px;padding-right:3px}
+#results #rows td:nth-child(9){min-width:50px;text-align:center;padding-left:3px;padding-right:3px;font-weight:700}
+#results #rows td:nth-child(10){min-width:70px;text-align:center}
+#results #rows td:nth-child(11){min-width:72px;text-align:center}
+#results #auditTotals td{padding:7px 4px;font-size:11px}
+.price-cell{white-space:nowrap;font-variant-numeric:tabular-nums}
 #masterPreviewWrap table{font-size:11px}
 #masterPreviewWrap th,#masterPreviewWrap td{padding:6px 7px}
 </style></head>
@@ -103,10 +107,21 @@ function norm(s){return String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'')}
 function pick(obj,keys){const entries=Object.keys(obj||{});for(const k of keys){const hit=entries.find(x=>norm(x)===norm(k));if(hit!==undefined)return obj[hit]}return ''}
 function barcode(v){if(v===null||v===undefined)return '';let s=String(v).trim();if(/^\d+\.0$/.test(s))s=s.slice(0,-2);return s.replace(/^['`]/,'').trim()}
 function qty(v){let n=Number(String(v??0).replace(',','.'));return Number.isFinite(n)?n:0}
+function money(v){
+ if(v===null||v===undefined||v==='')return 0;
+ if(typeof v==='number')return Number.isFinite(v)?v:0;
+ let s=String(v).trim().replace(/\s|Rp/gi,'');
+ if(!s)return 0;
+ if(/^[-+]?\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');
+ else if(s.includes('.')&&s.includes(','))s=s.replace(/\./g,'').replace(',','.');
+ else if(s.includes(','))s=s.replace(',','.');
+ const n=Number(s);return Number.isFinite(n)?n:0;
+}
+function formatPrice(v){return money(v).toLocaleString('id-ID')}
 function parseFile(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=e=>{try{let wb=XLSX.read(e.target.result,{type:'array',raw:true});let ws=wb.Sheets[wb.SheetNames[0]];resolve(XLSX.utils.sheet_to_json(ws,{defval:'',raw:false}));}catch(err){reject(err)}};reader.onerror=reject;reader.readAsArrayBuffer(file)})}
 function findBarcode(r){return barcode(pick(r,['barcode','bar code','ean','ean13','upc','item barcode','kode barcode','kode batang']))}
 function findQty(r){return qty(pick(r,['qty','quantity','on hand','stock','stok','jumlah','total qty','physical qty','qty physical']))}
-function mapMaster(r){return {barcode:findBarcode(r),brand:String(pick(r,['brand','merek'])||$('brand').selectedOptions[0]?.text||''),sku:String(pick(r,['sku','item code','product code','style','kode barang'])||''),name:String(pick(r,['name','product name','description','nama barang','item name'])||''),price:qty(pick(r,['price','harga','retail price','selling price','unit price','harga jual','harga normal'])),discount:qty(pick(r,['discount','disc','diskon','discount %','disc %','potongan']))}}
+function mapMaster(r){return {barcode:findBarcode(r),brand:String(pick(r,['brand','merek'])||$('brand').selectedOptions[0]?.text||''),sku:String(pick(r,['sku','item code','product code','style','kode barang'])||''),name:String(pick(r,['name','product name','description','nama barang','item name'])||''),price:money(pick(r,['price','harga','retail price','selling price','unit price','harga jual','harga normal'])),discount:qty(pick(r,['discount','disc','diskon','discount %','disc %','potongan']))}}
 function readStock(rows){const m=new Map();for(const r of rows){const b=findBarcode(r);if(!b)continue;m.set(b,(m.get(b)||0)+findQty(r))}return m}
 function today(){const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
 function escapeHtml(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -117,7 +132,7 @@ async function loadVersions(){const id=$('brand').value;if(!id)return;const {dat
 async function loadMaster(){const id=$('masterVersion').value;if(!id){$('masterCount').textContent='Pilih versi master dahulu.';return}let all=[],from=0;while(true){const {data,error}=await db.from('inventory_master_items').select('barcode,brand,sku,product_name,price,discount').eq('master_version_id',id).range(from,from+999);if(error)throw error;all=all.concat(data||[]);if(!data||data.length<1000)break;from+=1000}masterRows=all.map(x=>({barcode:x.barcode,brand:x.brand||'',sku:x.sku||'',name:x.product_name||'',price:x.price||0,discount:x.discount||0}));masterMap=new Map(masterRows.map(x=>[x.barcode,x]));$('masterCount').textContent=`Master aktif: ${all.length.toLocaleString('id-ID')} barcode.`}
 $('brand').addEventListener('change',()=>loadVersions().catch(e=>message(e.message)));
 $('addBrand').onclick=async()=>{const name=$('newBrand').value.trim();if(!name)return;const {data,error}=await db.from('inventory_brands').insert({user_id:user.id,name}).select('id,name').single();if(error){message('Gagal menambah brand: '+error.message);return}$('newBrand').value;await loadBrands();$('brand').value=data.id;await loadVersions();$('newBrand').value=''};
-$('masterFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;masterFileName=f.name;try{masterUploadRows=(await parseFile(f)).map(mapMaster).filter(x=>x.barcode);$('masterInfo').textContent=`${f.name} · ${masterUploadRows.length.toLocaleString('id-ID')} barcode terbaca. Kolom harga dan discount ikut disimpan.`;$('masterPreviewWrap').style.display='block';$('masterPreview').innerHTML=masterUploadRows.slice(0,8).map(x=>`<tr><td>${escapeHtml(x.barcode)}</td><td>${escapeHtml(x.brand)}</td><td>${escapeHtml(x.sku)}</td><td>${escapeHtml(x.name)}</td><td>${Number(x.price||0).toLocaleString('id-ID')}</td><td>${Number(x.discount||0).toLocaleString('id-ID')}%</td></tr>`).join('')}catch(err){$('masterInfo').textContent='Gagal membaca file: '+err.message}};
+$('masterFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;masterFileName=f.name;try{masterUploadRows=(await parseFile(f)).map(mapMaster).filter(x=>x.barcode);$('masterInfo').textContent=`${f.name} · ${masterUploadRows.length.toLocaleString('id-ID')} barcode terbaca. Kolom harga dan discount ikut disimpan.`;$('masterPreviewWrap').style.display='block';$('masterPreview').innerHTML=masterUploadRows.slice(0,8).map(x=>`<tr><td>${escapeHtml(x.barcode)}</td><td>${escapeHtml(x.brand)}</td><td>${escapeHtml(x.sku)}</td><td>${escapeHtml(x.name)}</td><td>${formatPrice(x.price)}</td><td>${Number(x.discount||0).toLocaleString('id-ID')}%</td></tr>`).join('')}catch(err){$('masterInfo').textContent='Gagal membaca file: '+err.message}};
 $('uploadMaster').onclick=async()=>{if(!masterUploadRows.length){message('Pilih file master yang memiliki kolom barcode.');return}const brandId=$('brand').value;if(!brandId){message('Pilih brand.');return}const btn=$('uploadMaster');btn.disabled=true;try{const {data:vers,error:ve}=await db.from('inventory_master_versions').select('version_no').eq('brand_id',brandId).order('version_no',{ascending:false}).limit(1);if(ve)throw ve;const version=(vers?.[0]?.version_no||0)+1;const {data:v,error}=await db.from('inventory_master_versions').insert({user_id:user.id,brand_id:brandId,version_no:version,source_filename:masterFileName,item_count:masterUploadRows.length}).select('id').single();if(error)throw error;for(let i=0;i<masterUploadRows.length;i+=500){const batch=masterUploadRows.slice(i,i+500).map(x=>({master_version_id:v.id,barcode:x.barcode,brand:x.brand,sku:x.sku,product_name:x.name,price:x.price,discount:x.discount}));const {error}=await db.from('inventory_master_items').insert(batch);if(error)throw error}await loadVersions();$('masterVersion').value=v.id;await loadMaster();message(`Master ${$('brand').selectedOptions[0].text} versi ${version} berhasil disimpan (${masterUploadRows.length} barcode).`)}catch(e){message('Gagal menyimpan master: '+e.message)}finally{btn.disabled=false}};
 $('reloadMaster').onclick=()=>loadMaster().then(()=>message('Master berhasil dimuat.')).catch(e=>message('Gagal memuat master: '+e.message));
 $('deleteMasterVersion').onclick=async()=>{
@@ -235,7 +250,7 @@ function renderAuditTotals(rows=auditRows){
 function drawRows(){
  const q=$('search').value.toLowerCase(),f=$('filter').value,groups=skuMismatchGroups(),rowFlags=new Map();groups.forEach(g=>{g.pairs.forEach(p=>{rowFlags.set(p.plus.index,'sku-plus-row');rowFlags.set(p.minus.index,'sku-minus-row')});g.suspicious.forEach(x=>rowFlags.set(x.index,'sku-suspect-row'))});
  const filtered=auditRows.map((x,i)=>({...x,_i:i})).filter(x=>(f==='ALL'||(f==='CORRECTED'?(Number(x.corrSystem||0)!==0||Number(x.corrPhysical||0)!==0||!!(x.correctionNote||'')):f==='UNCORRECTED'?(Number(x.corrSystem||0)===0&&Number(x.corrPhysical||0)===0&&!(x.correctionNote||'')):x.status===f))&&[x.barcode,x.sku,x.name].join(' ').toLowerCase().includes(q));
- $('rows').innerHTML=filtered.slice(0,12000).map(x=>{const rowClass=x.status==='ADJUSTMENT'?'':(rowFlags.get(x._i)||'');return `<tr class="${rowClass}"><td>${escapeHtml(x.barcode)}</td><td>${escapeHtml(x.brand)}</td><td>${escapeHtml(x.sku)}</td><td>${escapeHtml(x.name)}${x.isUnknown?'<div class="notice">Tidak ditemukan di Master Global</div>':''}</td><td>${Number(x.price||0).toLocaleString('id-ID')}</td><td>${Number(x.discount||0).toLocaleString('id-ID')}%</td><td>${finalQty(x).system}${x.corrSystem?`<div class="notice">Awal: ${x.qtySystem} (${x.corrSystem>0?'+':''}${x.corrSystem})</div>`:''}</td><td>${finalQty(x).physical}${x.corrPhysical?`<div class="notice">Awal: ${x.qtyPhysical} (${x.corrPhysical>0?'+':''}${x.corrPhysical})</div>`:''}</td><td class="${x.difference<0?'bad':x.difference>0?'warn':'good'}">${x.difference}</td><td>${x.status==='ADJUSTMENT'?'<span class="sku-alert" style="background:#e8f7ed;color:#16834a">ADJUSTMENT</span>':x.status}</td><td>${x.status==='ADJUSTMENT'?'—':`<button class="secondary" onclick="editCorrection(${x._i})">Koreksi</button>`}${x.correctionNote?`<div class="notice">${escapeHtml(x.correctionNote)}</div>`:''}</td></tr>`}).join('');
+ $('rows').innerHTML=filtered.slice(0,12000).map(x=>{const rowClass=x.status==='ADJUSTMENT'?'':(rowFlags.get(x._i)||'');return `<tr class="${rowClass}"><td>${escapeHtml(x.barcode)}</td><td>${escapeHtml(x.brand)}</td><td>${escapeHtml(x.sku)}</td><td>${escapeHtml(x.name)}${x.isUnknown?'<div class="notice">Tidak ditemukan di Master Global</div>':''}</td><td>${formatPrice(x.price)}</td><td>${Number(x.discount||0).toLocaleString('id-ID')}%</td><td>${finalQty(x).system}${x.corrSystem?`<div class="notice">Awal: ${x.qtySystem} (${x.corrSystem>0?'+':''}${x.corrSystem})</div>`:''}</td><td>${finalQty(x).physical}${x.corrPhysical?`<div class="notice">Awal: ${x.qtyPhysical} (${x.corrPhysical>0?'+':''}${x.corrPhysical})</div>`:''}</td><td class="${x.difference<0?'bad':x.difference>0?'warn':'good'}">${x.difference}</td><td>${x.status==='ADJUSTMENT'?'<span class="sku-alert" style="background:#e8f7ed;color:#16834a">ADJUSTMENT</span>':x.status}</td><td>${x.status==='ADJUSTMENT'?'—':`<button class="secondary" onclick="editCorrection(${x._i})">Koreksi</button>`}${x.correctionNote?`<div class="notice">${escapeHtml(x.correctionNote)}</div>`:''}</td></tr>`}).join('');
  $('rowCount').textContent=`Menampilkan ${Math.min(filtered.length,12000).toLocaleString('id-ID')} dari ${filtered.length.toLocaleString('id-ID')} baris.`;
  renderAuditTotals(filtered);
 }
