@@ -273,7 +273,7 @@ function sortAdjustmentRows(rows){
  // remain in their natural SKU order while the visible sequence is green/red.
  const families=new Map();
  rows.forEach(x=>{
-  const key=skuFamily(x.sku)||nameFamily(x.name)||x.sku||x.barcode;
+  const key=nameFamily(x.name)||skuFamily(x.sku)||x.sku||x.barcode;
   if(!families.has(key))families.set(key,[]);
   families.get(key).push(x);
  });
